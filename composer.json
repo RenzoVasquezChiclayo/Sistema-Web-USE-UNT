@@ -1,0 +1,19 @@
+{
+    "name": "jp/use",
+    "description": "jp",
+    "type": "project",
+    "license": "private",
+    "authors": [
+        {
+            "name": "jp",
+            "email": "stifs.jprl18@gmail.com"
+        }
+    ],
+    "require": {
+         "php": "^7.4 || ^8.1",
+        "phpoffice/phpspreadsheet": "^1.22",
+        "mpdf/mpdf": "v8.0.9"
+    }, 
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
