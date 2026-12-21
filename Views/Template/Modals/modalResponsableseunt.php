@@ -17,7 +17,7 @@
               <div class="form-row">
                 <div class="form-group col-md-6">
                   <label for="txtNombre">DNI</label>
-                  <input type="number" min="0" class="form-control valid validText" id="txtDni" name="txtDni" required="">
+                  <input type="number" min="0" class="form-control valid validNumber" id="txtDni" name="txtDni" required="">
                 </div>
                 <div class="form-group col-md-6">
                   <label for="txtApellido">Nombres</label>
@@ -31,15 +31,15 @@
                 </div>
                 <div class="form-group col-md-6">
                   <label for="txtEmail">Escuela</label>
-                  <input type="email" class="form-control valid validText" id="txtEscuela" name="txtEscuela" required="">
+                  <input type="text" class="form-control valid validText" id="txtEscuela" name="txtEscuela" required="">
                 </div>
               </div>
              <div class="form-row">
                 <div class="form-group col-md-6">
-                  <label for="listStatus">Status</label>
+                  <label for="listStatus">Responsable?</label>
                     <select class="form-control selectpicker" id="listStatus" name="listStatus" required >
-                        <option value="1">Activo</option>
-                        <option value="2">Inactivo</option>
+                        <option value="1">Si</option>
+                        <option value="2">No</option>
                     </select>
                 </div>
              </div>

@@ -30,7 +30,8 @@
                           <th>DNI</th>
                           <th>Nombres</th>
                           <th>Escuela</th>
-                          <th>Status</th>
+                          <th>Fecha de registro</th>
+                          <th>Responsable?</th>
                           <th>Acciones</th>
                         </tr>
                       </thead>
