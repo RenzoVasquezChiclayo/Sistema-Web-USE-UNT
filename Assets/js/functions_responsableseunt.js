@@ -1,28 +1,30 @@
-let tableResponsableseunt;
+let tableResponsables;
 let rowTable = "";
 let divLoading = document.querySelector("#divLoading");
+
 document.addEventListener(
   "DOMContentLoaded",
   function () {
-    tableResponsableseunt = $("#tableResponsableseunt").dataTable({
+    // ==========================================
+    // LISTAR RESPONSABLES
+    // ==========================================
+
+    tableResponsables = $("#tableResponsables").dataTable({
       aProcessing: true,
       aServerSide: true,
-      // "language": {
-      //     "url": "//cdn.datatables.net/plug-ins/1.10.20/i18n/Spanish.json"
-      // },
       ajax: {
-        url: " " + base_url + "/Responsableseunt/getResponsable",
+        url: base_url + "/responsableseunt/getResponsables",
         dataSrc: "",
       },
       columns: [
-        { data: "id" },
+        { data: "idResponsable" },
         { data: "dni" },
-        { data: "nombre" },
-        { data: "escuela" },
-        { data: "fecha_registro"},
-        { data: "status" },
-        { data: "options" }
-        
+        { data: "nombres" },
+        { data: "nombreEscuela" },
+        { data: "fechaInicio" },
+        { data: "fechaFin" },
+        { data: "estadoTexto" },
+        { data: "acciones" },
       ],
       dom: "lBfrtip",
       buttons: [
@@ -35,50 +37,75 @@ document.addEventListener(
         {
           extend: "excelHtml5",
           text: "<i class='fas fa-file-excel'></i> Excel",
-          titleAttr: "Esportar a Excel",
+          titleAttr: "Exportar a Excel",
           className: "btn btn-success",
         },
         {
           extend: "pdfHtml5",
           text: "<i class='fas fa-file-pdf'></i> PDF",
-          titleAttr: "Esportar a PDF",
+          titleAttr: "Exportar a PDF",
           className: "btn btn-danger",
         },
         {
           extend: "csvHtml5",
           text: "<i class='fas fa-file-csv'></i> CSV",
-          titleAttr: "Esportar a CSV",
+          titleAttr: "Exportar a CSV",
           className: "btn btn-info",
         },
       ],
-      resonsieve: "true",
+      responsive: true,
       bDestroy: true,
       iDisplayLength: 10,
       order: [[0, "desc"]],
     });
-    
+    fntSelectEscuelas();
+    // ==========================================
+    // REGISTRAR / EDITAR RESPONSABLE
+    // ==========================================
+
     if (document.querySelector("#formResponsableseunt")) {
-      let formResponsableseunt = document.querySelector("#formResponsableseunt");
-      formResponsableseunt.onsubmit = function (e) {
+      let formResponsable = document.querySelector("#formResponsableseunt");
+
+      formResponsable.onsubmit = function (e) {
         e.preventDefault();
 
-        let strNombres = document.querySelector("#txtNombres").value;
-        let strDni = document.querySelector("#txtDni").value;
-        let strEscuela = document.querySelector("#txtEscuela").value;
+        let strDni = document.querySelector("#txtDni").value.trim();
+        let strNombres = document.querySelector("#txtNombres").value.trim();
+        let intEscuela = document.querySelector("#listEscuela").value;
         let strPassword = document.querySelector("#txtPassword").value;
-        let intStatus = document.querySelector("#listStatus").value;
+        let intIdResponsable = document.querySelector("#idResponsable").value;
 
-        if (
-          strDni == "" ||
-          strNombres == "" ||
-          strEscuela == "" ||
-          strPassword == ""
-        ) {
-          swal("Atención", "Todos los campos son obligatorios.", "error");
+        if (strDni === "" || strNombres === "" || intEscuela === "") {
+          swal("Atención", "Complete los campos obligatorios.", "error");
+          return false;
+        }
+
+        if (!/^[0-9]{8}$/.test(strDni)) {
+          swal(
+            "Atención",
+            "El DNI debe contener exactamente 8 dígitos.",
+            "error"
+          );
+          return false;
+        }
+
+        // La contraseña es obligatoria al registrar.
+        if (intIdResponsable == "0" && strPassword.trim() === "") {
+          swal("Atención", "Debe ingresar una contraseña.", "error");
+          return false;
+        }
+
+        if (strPassword.trim() !== "" && strPassword.length < 6) {
+          swal(
+            "Atención",
+            "La contraseña debe tener al menos 6 caracteres.",
+            "error"
+          );
           return false;
         }
 
         let elementsValid = document.getElementsByClassName("valid");
+
         for (let i = 0; i < elementsValid.length; i++) {
           if (elementsValid[i].classList.contains("is-invalid")) {
             swal(
@@ -89,83 +116,271 @@ document.addEventListener(
             return false;
           }
         }
+
         divLoading.style.display = "flex";
+
         let request = window.XMLHttpRequest
           ? new XMLHttpRequest()
           : new ActiveXObject("Microsoft.XMLHTTP");
-        let ajaxUrl = base_url + "/Responsableseunt/setResponsable";
-        let formData = new FormData(formResponsableseunt);
+
+        let ajaxUrl = base_url + "/responsableseunt/setResponsable";
+        let formData = new FormData(formResponsable);
+
         request.open("POST", ajaxUrl, true);
         request.send(formData);
+
         request.onreadystatechange = function () {
-          if (request.readyState == 4 && request.status == 200) {
-            let objData = JSON.parse(request.responseText);
+          if (request.readyState !== 4) return;
+
+          divLoading.style.display = "none";
+
+          if (request.status === 200) {
+            let objData;
+
+            try {
+              objData = JSON.parse(request.responseText);
+            } catch (error) {
+              console.error(request.responseText);
+              swal(
+                "Error",
+                "El servidor devolvió una respuesta inválida.",
+                "error"
+              );
+              return;
+            }
+
             if (objData.status) {
-              if (rowTable == "") {
-                tableResponsableseunt.api().ajax.reload();
-              } else {
-                htmlStatus =
-                  intStatus == 1
-                    ? '<span class="badge badge-success">SI</span>'
-                    : '<span class="badge badge-warning">NO</span>';
-                rowTable.cells[1].textContent = strDni;
-                rowTable.cells[2].textContent = strNombres;
-                rowTable.cells[3].textContent = strEscuela;
-                rowTable.cells[4].innerHTML = htmlStatus;
-                rowTable = "";
-              }
-              $("#modalformResponsable").modal("hide");
-              formResponsableseunt.reset();
-              swal("Responsableseunt", objData.msg, "success");
+              tableResponsables.api().ajax.reload();
+
+              $("#modalFormResponsable").modal("hide");
+              formResponsable.reset();
+
+              rowTable = "";
+
+              swal("Responsables SEUNT", objData.msg, "success");
             } else {
               swal("Error", objData.msg, "error");
             }
+          } else {
+            swal("Error", "No se pudo procesar la solicitud.", "error");
           }
-          divLoading.style.display = "none";
-          return false;
         };
       };
     }
-    
-
   },
   false
 );
 
-function fntDelResponsable(id) {
-  //let idUsuario = idpersona;
+// ==========================================
+// REASIGNAR RESPONSABLE
+// ==========================================
+
+function fntReasignarResponsable(idResponsable) {
+  let request = window.XMLHttpRequest
+    ? new XMLHttpRequest()
+    : new ActiveXObject("Microsoft.XMLHTTP");
+
+  let ajaxUrl = base_url + "/responsableseunt/getResponsable/" + idResponsable;
+
+  request.open("GET", ajaxUrl, true);
+  request.send();
+
+  request.onreadystatechange = function () {
+    if (request.readyState !== 4) return;
+
+    if (request.status === 200) {
+      try {
+        let objData = JSON.parse(request.responseText);
+
+        if (objData.status) {
+          let responsable = objData.data;
+
+          document.querySelector("#idResponsable").value =
+            responsable.idResponsable;
+
+          document.querySelector("#txtDni").value = responsable.dni;
+
+          document.querySelector("#txtNombres").value = responsable.nombres;
+
+          document.querySelector("#listEscuela").value =
+            responsable.idEscuela || "";
+
+          document.querySelector("#txtPassword").value = "";
+          document.querySelector("#txtPassword").required = false;
+
+          document.querySelector("#passwordHelp").innerHTML =
+            "Se conservará la contraseña actual del responsable.";
+
+          document.querySelector("#titleModal").innerHTML =
+            "Reasignar Responsable";
+
+          document.querySelector("#btnText").innerHTML = "Reasignar";
+
+          $("#modalFormResponsable").modal("show");
+        } else {
+          swal("Error", objData.msg, "error");
+        }
+      } catch (error) {
+        console.error(error);
+        console.error(request.responseText);
+
+        swal("Error", "Respuesta inválida del servidor.", "error");
+      }
+    } else {
+      console.error("HTTP:", request.status);
+      console.error("URL:", ajaxUrl);
+
+      swal(
+        "Error",
+        "No se pudo obtener la información del responsable.",
+        "error"
+      );
+    }
+  };
+}
+// ==========================================
+// ABRIR MODAL PARA NUEVO RESPONSABLE
+// ==========================================
+
+function openModal() {
+  rowTable = "";
+
+  document.querySelector("#formResponsableseunt").reset();
+  document.querySelector("#idResponsable").value = "0";
+
+  document.querySelector("#titleModal").innerHTML = "Nuevo Responsable SEUNT";
+  document.querySelector("#btnText").innerHTML = "Guardar";
+
+  document.querySelector("#listEscuela").disabled = false;
+
+  document.querySelector("#txtPassword").required = true;
+  document.querySelector("#passwordHelp").innerHTML =
+    "Ingrese la contraseña inicial del responsable.";
+
+  $("#modalFormResponsable").modal("show");
+}
+
+// ==========================================
+// CARGAR DATOS PARA EDITAR
+// ==========================================
+
+function fntEditResponsable(idResponsable) {
+  let request = window.XMLHttpRequest
+    ? new XMLHttpRequest()
+    : new ActiveXObject("Microsoft.XMLHTTP");
+
+  let ajaxUrl = base_url + "/responsableseunt/getResponsable/" + idResponsable;
+
+  request.open("GET", ajaxUrl, true);
+  request.send();
+
+  request.onreadystatechange = function () {
+    if (request.readyState !== 4) return;
+
+    if (request.status === 200) {
+      try {
+        let objData = JSON.parse(request.responseText);
+
+        if (objData.status) {
+          let responsable = objData.data;
+
+          document.querySelector("#idResponsable").value =
+            responsable.idResponsable;
+
+          document.querySelector("#txtDni").value = responsable.dni;
+
+          document.querySelector("#txtNombres").value = responsable.nombres;
+
+          let selectEscuela = document.querySelector("#listEscuela");
+
+          selectEscuela.value = responsable.idEscuela || "";
+
+          document.querySelector("#txtPassword").value = "";
+
+          document.querySelector("#titleModal").innerHTML =
+            "Actualizar Responsable";
+
+          document.querySelector("#btnText").innerHTML = "Actualizar";
+
+          document.querySelector("#txtPassword").required = false;
+
+          // Bloquear escuela si tiene asignación activa.
+          if (responsable.asignacionActiva) {
+            selectEscuela.disabled = true;
+
+            document.querySelector("#passwordHelp").innerHTML =
+              "El responsable tiene una asignación activa. No es posible cambiar su escuela. Primero debe finalizar su asignación actual.";
+          } else {
+            selectEscuela.disabled = false;
+
+            document.querySelector("#passwordHelp").innerHTML =
+              "El responsable no tiene una asignación activa. Puede ser asignado a una escuela nuevamente.";
+          }
+
+          $("#modalFormResponsable").modal("show");
+        } else {
+          swal("Error", objData.msg, "error");
+        }
+      } catch (error) {
+        console.error("Error al procesar JSON:", error);
+        console.error(request.responseText);
+
+        swal(
+          "Error",
+          "No se pudo procesar la información del responsable.",
+          "error"
+        );
+      }
+    } else {
+      swal(
+        "Error",
+        "No se pudo consultar la información del responsable.",
+        "error"
+      );
+    }
+  };
+}
+
+// ==========================================
+// FINALIZAR RESPONSABLE
+// ==========================================
+
+function fntDelResponsable(idResponsable) {
   swal(
     {
-      title: "Eliminar Responsable",
-      text: "¿Realmente quiere eliminar el responsable?",
+      title: "Finalizar responsable",
+      text: "¿Está seguro de finalizar la asignación de este responsable?",
       type: "warning",
       showCancelButton: true,
-      confirmButtonText: "Si, eliminar!",
-      cancelButtonText: "No, cancelar!",
+      confirmButtonText: "Sí, finalizar",
+      cancelButtonText: "Cancelar",
       closeOnConfirm: false,
-      closeOnCancel: true,
     },
     function (isConfirm) {
       if (isConfirm) {
         let request = window.XMLHttpRequest
           ? new XMLHttpRequest()
           : new ActiveXObject("Microsoft.XMLHTTP");
-        let ajaxUrl = base_url + "/Responsableseunt/delResponsable/" + id;
-        let strData = "id=" + id;
+
+        let ajaxUrl = base_url + "/responsableseunt/delResponsable";
+
+        let formData = new FormData();
+        formData.append("idResponsable", idResponsable);
+
         request.open("POST", ajaxUrl, true);
-        request.setRequestHeader(
-          "Content-type",
-          "application/x-www-form-urlencoded"
-        );
-        request.send(strData);
+        request.send(formData);
+
         request.onreadystatechange = function () {
-          if (request.readyState == 4 && request.status == 200) {
+          if (request.readyState !== 4) return;
+
+          if (request.status === 200) {
             let objData = JSON.parse(request.responseText);
+
             if (objData.status) {
-              swal("Eliminar!", objData.msg, "success");
-              tableResponsableseunt.api().ajax.reload();
+              swal("Responsables SEUNT", objData.msg, "success");
+              tableResponsables.api().ajax.reload();
             } else {
-              swal("Atención!", objData.msg, "error");
+              swal("Error", objData.msg, "error");
             }
           }
         };
@@ -174,54 +389,122 @@ function fntDelResponsable(id) {
   );
 }
 
-function fntEditResponsable(element, id) {
-  rowTable = element.parentNode.parentNode.parentNode;
-  document.querySelector("#titleModal").innerHTML = "Actualizar Responsable";
-  document.querySelector(".modal-header").classList.replace("headerRegister", "headerUpdate");
-  document.querySelector("#btnActionForm").classList.replace("btn-primary", "btn-info");
-  document.querySelector("#btnText").innerHTML = "Actualizar";
+// ==========================================
+// VER HISTORIAL DEL RESPONSABLE
+// ==========================================
 
+function fntViewResponsable(idResponsable) {
   let request = window.XMLHttpRequest
     ? new XMLHttpRequest()
     : new ActiveXObject("Microsoft.XMLHTTP");
-  let ajaxUrl = base_url + "/Responsableseunt/getResponsableById/" + id;
+
+  let ajaxUrl = base_url + "/responsableseunt/getHistorial/" + idResponsable;
+
   request.open("GET", ajaxUrl, true);
   request.send();
+
   request.onreadystatechange = function () {
-    if (request.readyState == 4 && request.status == 200) {
-      let objData = JSON.parse(request.responseText);
+    if (request.readyState !== 4) return;
 
-      if (objData.status) {
-        document.querySelector("#idResponsableseunt").value = objData.data.id;
-        document.querySelector("#txtNombres").value = objData.data.nombre;
-        document.querySelector("#txtDni").value = objData.data.dni;
-        document.querySelector("#txtEscuela").value = objData.data.escuela;
-        document.querySelector("#txtPassword").value = objData.data.password;
+    if (request.status === 200) {
+      try {
+        let objData = JSON.parse(request.responseText);
 
-        if (objData.data.status == 1) {
-          document.querySelector("#listStatus").value = 1;
+        if (objData.status) {
+          let html = "";
+
+          if (objData.data && objData.data.length > 0) {
+            objData.data.forEach(function (item) {
+              html += `
+                                <tr>
+                                    <td>${item.accion ?? ""}</td>
+                                    <td>${item.descripcion ?? ""}</td>
+                                    <td>${item.fechaAccion ?? ""}</td>
+                                </tr>
+                            `;
+            });
+          } else {
+            html = `
+                            <tr>
+                                <td colspan="3" class="text-center">
+                                    No hay historial registrado.
+                                </td>
+                            </tr>
+                        `;
+          }
+
+          document.querySelector("#containerViewResponsable").innerHTML = html;
+
+          $("#modalViewResponsable").modal("show");
         } else {
-          document.querySelector("#listStatus").value = 2;
+          swal(
+            "Error",
+            objData.msg || "No se pudo obtener el historial.",
+            "error"
+          );
         }
-        $("#listStatus").selectpicker("render");
-      }
-    }
+      } catch (error) {
+        console.error("Error al procesar JSON:", error);
+        console.error("Respuesta recibida:", request.responseText);
 
-    $("#modalFormResponsable").modal("show");
+        swal("Error", "La respuesta del servidor no es válida.", "error");
+      }
+    } else {
+      console.error("Error HTTP:", request.status);
+
+      swal(
+        "Error",
+        "No se pudo consultar el historial del responsable.",
+        "error"
+      );
+    }
   };
 }
 
-function openModal() {
-  document.querySelector("#idResponsableseunt").value = "";
-  document
-    .querySelector(".modal-header")
-    .classList.replace("headerUpdate", "headerRegister");
-  document
-    .querySelector("#btnActionForm")
-    .classList.replace("btn-info", "btn-primary");
-  document.querySelector("#btnText").innerHTML = "Guardar";
-  document.querySelector("#titleModal").innerHTML = "Nuevo Responsable";
-  document.querySelector("#formResponsableseunt").reset();
-  $("#modalFormResponsable").modal("show");
-}
+function fntSelectEscuelas() {
+  let ajaxUrl = base_url + "/responsableseunt/getSelectEscuelas";
 
+  let request = new XMLHttpRequest();
+
+  request.open("GET", ajaxUrl, true);
+  request.send();
+
+  request.onreadystatechange = function () {
+    if (request.readyState === 4) {
+      if (request.status === 200) {
+        try {
+          let objData = JSON.parse(request.responseText);
+
+          let selectEscuela = document.querySelector("#listEscuela");
+
+          selectEscuela.innerHTML = "";
+
+          let optionDefault = new Option("Seleccione una escuela", "");
+
+          selectEscuela.add(optionDefault);
+
+          objData.forEach(function (escuela) {
+            let option = new Option(escuela.nombreEscuela, escuela.idEscuela);
+
+            selectEscuela.add(option);
+          });
+
+          // Actualizar Select2 si está inicializado
+          if (
+            typeof $.fn.select2 === "function" &&
+            $(selectEscuela).hasClass("select2-hidden-accessible")
+          ) {
+            $(selectEscuela).trigger("change");
+          }
+
+          console.log("Escuelas cargadas correctamente:", objData.length);
+        } catch (error) {
+          console.error("Error al procesar escuelas:", error);
+          console.error(request.responseText);
+        }
+      } else {
+        console.error("Error HTTP:", request.status);
+      }
+    }
+  };
+}

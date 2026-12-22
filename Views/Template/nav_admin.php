@@ -542,7 +542,7 @@
 
             <?php if (!empty($_SESSION['permisos'][2]['r'])) { ?>
                 <li>
-                    <a class="app-menu__item" href="<?= base_url(); ?>/Responsableseunt">
+                    <a class="app-menu__item" href="<?= base_url(); ?>/responsableseunt">
                         <i class="app-menu__icon fa fa-file-archive-o" aria-hidden="true"></i>
                         <span class="app-menu__label">Responsable SEUNT</span>
                     </a>

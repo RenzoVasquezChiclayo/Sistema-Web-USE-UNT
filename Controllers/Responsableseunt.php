@@ -5,245 +5,358 @@ class Responsableseunt extends Controllers
 {
 	public function __construct()
 	{
-		session_start();
+		if (session_status() === PHP_SESSION_NONE) {
+			session_start();
+		}
+
 		parent::__construct();
-		session_regenerate_id(true);
+
 		if (empty($_SESSION['login'])) {
 			header('Location: ' . base_url() . '/login');
+			exit();
 		}
+
 		getPermisos(2);
 	}
 
 	public function responsableseunt()
 	{
 		if (empty($_SESSION['permisosMod']['r'])) {
-			header("Location:" . base_url() . '/dashboard');
+			header('Location: ' . base_url() . '/dashboard');
+			die();
 		}
-		$data['page_tag'] = "SEUNT";
-		$data['page_title'] = "Responsable SEUNT <small>Unidad de Seguimiento del Egresado</small>";
-		$data['page_name'] = "responsable";
+
+		$data['page_tag'] = "Responsables SEUNT";
+		$data['page_title'] = "Responsables SEUNT";
+		$data['page_name'] = "responsableseunt";
 		$data['page_functions_js'] = "functions_responsableseunt.js";
-		$this->views->getView($this, "responsable", $data);
+
+		$this->views->getView($this, "responsableseunt", $data);
 	}
+
 
 	public function setResponsable()
 	{
-		try {
-			if ($_POST) {
-				if (empty($_POST['txtNombres']) || empty($_POST['txtDni']) || empty($_POST['txtEscuela']) || empty($_POST['txtPassword']) || empty($_POST['listStatus'])) {
-					$arrResponse = array("status" => false, "msg" => 'Datos incorrectos.');
-				} else {
-					$id = intval($_POST['idResponsableseunt']);
-					$strNombres = ucwords(strClean($_POST['txtNombres']));
-					$strDni = ucwords(strClean($_POST['txtDni']));
-					$strEscuela = strClean($_POST['txtEscuela']);
-					$intStatus = intval(strClean($_POST['listStatus']));
-					$request_user = "";
-					$strPassword =  empty($_POST['txtPassword']) ? hash("SHA256", passGenerator()) : hash("SHA256", $_POST['txtPassword']);
-					$existeRepre = $this->model->selectByStatus($intStatus, $id);
-					if ($intStatus == 1 && $existeRepre) {
-						echo json_encode([
-							"status" => false,
-							"msg" => "Ya existe un representante ACTIVO. No se puede registrar otro con ese estado."
-						], JSON_UNESCAPED_UNICODE);
-						die();
-					}
-					if ($id == 0) {
-						$option = 1;
-						// $strPassword =  strClean($_POST['txtPassword']);
-						if ($_SESSION['permisosMod']['w']) {
-							$request_user = $this->model->insertResponsable(
-								$strDni,
-								$strNombres,
-								$strEscuela,
-								$strPassword,
-								$intStatus
-							);
-						}
-					} else {
-						$option = 2;
-						if ($_SESSION['permisosMod']['u']) {
-							$request_user = $this->model->updateResponsable(
-								$id,
+		if ($_POST) {
 
-								$strDni,
-								$strNombres,
-								$strEscuela,
-								$strPassword,
-								$intStatus
-							);
-						}
-					}
-					if ($request_user > 0) {
-						if ($option == 1) {
-							$arrResponse = ['status' => true, 'msg' => 'Datos guardados correctamente.'];
-						} else {
-							$arrResponse = ['status' => true, 'msg' => 'Datos actualizados correctamente.'];
-						}
-					} else if ($request_user == 'exist') {
-						$arrResponse = ['status' => false, 'msg' => '¡Atención! el DNI ya existe, ingrese otro.'];
-					} else {
-						$arrResponse = ['status' => false, 'msg' => 'No es posible almacenar los datos.'];
-					}
-				}
-				echo json_encode($arrResponse, JSON_UNESCAPED_UNICODE);
+			if (
+				empty($_SESSION['permisosMod']['w']) &&
+				empty($_SESSION['permisosMod']['u'])
+			) {
+				echo json_encode([
+					'status' => false,
+					'msg' => 'No tienes permisos para realizar esta acción.'
+				]);
+				die();
 			}
-		} catch (\Throwable $th) {
-			error_log("Error setResponsable: " . $th->getMessage());
 
-			http_response_code(500);
+			$idResponsable = intval($_POST['idResponsable'] ?? 0);
+			$dni = trim($_POST['txtDni'] ?? '');
+			$nombres = trim($_POST['txtNombres'] ?? '');
+			$password = $_POST['txtPassword'] ?? '';
+			$idEscuela = intval($_POST['listEscuela'] ?? 0);
 
-			echo json_encode([
-				"status" => false,
-				"msg" => "Ocurrió un error interno al procesar la solicitud."
-			], JSON_UNESCAPED_UNICODE);
+			if (
+				!preg_match('/^[0-9]{8}$/', $dni) ||
+				$nombres === '' ||
+				$idEscuela <= 0
+			) {
+				echo json_encode([
+					'status' => false,
+					'msg' => 'Verifique los datos ingresados.'
+				]);
+				die();
+			}
+
+			if (
+				$idResponsable === 0 &&
+				empty($_SESSION['permisosMod']['w'])
+			) {
+				echo json_encode([
+					'status' => false,
+					'msg' => 'No tienes permiso para registrar responsables.'
+				]);
+				die();
+			}
+
+			if (
+				$idResponsable > 0 &&
+				empty($_SESSION['permisosMod']['u'])
+			) {
+				echo json_encode([
+					'status' => false,
+					'msg' => 'No tienes permiso para actualizar responsables.'
+				]);
+				die();
+			}
+
+			if (
+				$idResponsable === 0 &&
+				empty($password)
+			) {
+				echo json_encode([
+					'status' => false,
+					'msg' => 'Debe ingresar una contraseña inicial.'
+				]);
+				die();
+			}
+
+			if (!empty($password) && strlen($password) < 6) {
+				echo json_encode([
+					'status' => false,
+					'msg' => 'La contraseña debe tener al menos 6 caracteres.'
+				]);
+				die();
+			}
+
+			$idAdministrador = intval($_SESSION['idUser']);
+
+			$arrResponse = $this->model->guardarResponsable(
+				$idResponsable,
+				$dni,
+				$nombres,
+				$password,
+				$idEscuela,
+				$idAdministrador
+			);
+
+			echo json_encode($arrResponse, JSON_UNESCAPED_UNICODE);
 		}
 
 		die();
 	}
 
-	// public function getUsu()
-	// {
-	// 	$arrData = $this->model->obte();
-	// 	echo  $arrData;
-	// 	echo json_encode($arrData, JSON_UNESCAPED_UNICODE);
-	// 	die();
-	// }
 
-	public function getResponsable()
-	{
-		if ($_SESSION['permisosMod']['r']) {
-			$arrData = $this->model->selectResponsable();
-			for ($i = 0; $i < count($arrData); $i++) {
-				$btnView = '';
-				$btnEdit = '';
-				$btnDelete = '';
-				if ($arrData[$i]['status'] == 1) {
-					$arrData[$i]['status'] = '<span class="badge badge-success">SI</span>';
-				} elseif ($arrData[$i]['status'] == 2) {
-					$arrData[$i]['status'] = '<span class="badge badge-warning">NO</span>';
-				} else {
-					$arrData[$i]['status'] = '<span class="badge badge-danger">Inactivo</span>';
-				}
-				if ($_SESSION['permisosMod']['u']) {
-					if (($_SESSION['idUser'] == 1 and $_SESSION['userData']['idrol'] == 1)) {
-						$btnEdit = '<button class="btn btn-primary  btn-sm btnEditResponsable" onClick="fntEditResponsable(this,' . $arrData[$i]['id'] . ')" title="Editar responsable"><i class="fas fa-pencil-alt"></i></button>';
-					} else {
-						$btnEdit = '<button class="btn btn-secondary btn-sm" disabled ><i class="fas fa-pencil-alt"></i></button>';
-					}
-				}
-				if ($_SESSION['permisosMod']['d']) {
-					if (($_SESSION['idUser'] == 1 and $_SESSION['userData']['idrol'] == 1)) {
-						$btnDelete = '<button class="btn btn-danger btn-sm btnDelResponsable" onClick="fntDelResponsable(' . $arrData[$i]['id'] . ')" title="Eliminar responsable"><i class="far fa-trash-alt"></i></button>';
-					} else {
-						$btnDelete = '<button class="btn btn-secondary btn-sm" disabled ><i class="far fa-trash-alt"></i></button>';
-					}
-				}
-				$arrData[$i]['options'] = '<div class="text-center">' . $btnView . ' ' . $btnEdit . ' ' . $btnDelete . '</div>';
-			}
-			echo json_encode($arrData, JSON_UNESCAPED_UNICODE);
-		}
-		die();
-	}
-
-	public function getResponsableById($id)
-	{
-		if ($_SESSION['permisosMod']['r']) {
-			$id = intval($id);
-			if ($id > 0) {
-				$arrData = $this->model->selectResponsableById($id);
-				if (empty($arrData)) {
-					$arrResponse = array('status' => false, 'msg' => 'Datos no encontrados.');
-				} else {
-					$arrResponse = array('status' => true, 'data' => $arrData);
-				}
-				echo json_encode($arrResponse, JSON_UNESCAPED_UNICODE);
-			}
-		}
-		die();
-	}
-
+	// Finalizar asignación sin eliminar el historial
 	public function delResponsable()
 	{
 		if ($_POST) {
-			if ($_SESSION['permisosMod']['d']) {
-				$intId = intval($_POST['id']);
-				$requestDelete = $this->model->deleteUsuario($intId);
-				if ($requestDelete) {
-					$arrResponse = array('status' => true, 'msg' => 'Se ha eliminado el responsable');
-				} else {
-					$arrResponse = array('status' => false, 'msg' => 'Error al eliminar el responsable.');
-				}
-				echo json_encode($arrResponse, JSON_UNESCAPED_UNICODE);
+
+			if (empty($_SESSION['permisosMod']['d'])) {
+				echo json_encode([
+					'status' => false,
+					'msg' => 'No tienes permisos para realizar esta acción.'
+				]);
+				die();
 			}
+
+			$idResponsable = intval($_POST['idResponsable'] ?? 0);
+
+			if ($idResponsable <= 0) {
+				echo json_encode([
+					'status' => false,
+					'msg' => 'Identificador incorrecto.'
+				]);
+				die();
+			}
+
+			$arrResponse = $this->model->finalizarResponsable(
+				$idResponsable,
+				intval($_SESSION['idUser'])
+			);
+
+			echo json_encode($arrResponse, JSON_UNESCAPED_UNICODE);
 		}
+
 		die();
 	}
 
-	// public function perfil()
-	// {
-	// 	$data['page_tag'] = "Perfil";
-	// 	$data['page_title'] = "Perfil de usuario";
-	// 	$data['page_name'] = "perfil";
-	// 	$data['page_functions_js'] = "functions_usuarios.js";
-	// 	$this->views->getView($this, "perfil", $data);
-	// }
+	// =====================================================
+	// LISTAR RESPONSABLES
+	// =====================================================
 
-	// public function putDFical()
-	// {
-	// 	if ($_POST) {
-	// 		if (empty($_POST['txtNombreFiscal']) || empty($_POST['txtDirFiscal'])) {
-	// 			$arrResponse = array("status" => false, "msg" => 'Datos incorrectos.');
-	// 		} else {
-	// 			$idUsuario = $_SESSION['idUser'];
+	public function getResponsables()
+	{
+		if (empty($_SESSION['permisosMod']['r'])) {
+			http_response_code(403);
+			echo json_encode([]);
+			die();
+		}
 
-	// 			$strNomFiscal = strClean($_POST['txtNombreFiscal']);
-	// 			$strDirFiscal = strClean($_POST['txtDirFiscal']);
-	// 			$request_datafiscal = $this->model->updateDataFiscal(
-	// 				$idUsuario,
+		$arrData = $this->model->selectResponsables();
 
-	// 				$strNomFiscal,
-	// 				$strDirFiscal
-	// 			);
-	// 			if ($request_datafiscal) {
-	// 				//	sessionUser($_SESSION['idUser']);
-	// 				$arrResponse = array('status' => true, 'msg' => 'Datos Actualizados correctamente.');
-	// 			} else {
-	// 				$arrResponse = array("status" => false, "msg" => 'No es posible actualizar los datos.');
-	// 			}
-	// 		}
-	// 		echo json_encode($arrResponse, JSON_UNESCAPED_UNICODE);
-	// 	}
-	// 	die();
-	// }
+		foreach ($arrData as &$item) {
 
-	// public function perfilUsuario()
-	// {
-	// 	$data['page_tag'] = "Perfil";
-	// 	$data['page_title'] = "Perfil de usuario";
-	// 	$data['page_name'] = "perfil";
-	// 	$data['page_functions_js'] = "functions_usuarios.js";
-	// 	$this->views->getView($this, "perfilUsuario", $data);
-	// }
+			$id = intval($item['idResponsable']);
 
-	// public function getEgresado($idpersona)
-	// {
-
-	// 	$idusuario = intval($idpersona);
-	// 	if ($idusuario > 0) {
-	// 		$arrData = $this->model->selectUsuario($idusuario);
-	// 		if (empty($arrData)) {
-	// 			$arrResponse = array('status' => false, 'msg' => 'Datos no encontrados.');
-	// 		} else {
-	// 			$arrResponse = array('status' => true, 'data' => $arrData);
-	// 		}
-	// 		echo json_encode($arrResponse, JSON_UNESCAPED_UNICODE);
-	// 	}
-
-	// 	die();
-	// }
+			$item['acciones'] = '';
 
 
+			if (!empty($_SESSION['permisosMod']['r'])) {
+				$item['acciones'] .= '
+        <button class="btn btn-info btn-sm"
+            onClick="fntViewResponsable(' . $id . ')"
+            title="Ver historial">
+            <i class="far fa-eye"></i>
+        </button> ';
+			}
+
+			if (!empty($_SESSION['permisosMod']['u'])) {
+				$item['acciones'] .= '
+        <button class="btn btn-primary btn-sm"
+            onClick="fntEditResponsable(' . $id . ')"
+            title="Editar">
+            <i class="fas fa-pencil-alt"></i>
+        </button> ';
+			}
+
+			// Responsable con asignación activa
+			if (
+				!empty($_SESSION['permisosMod']['d']) &&
+				!empty($item['idAsignacion']) &&
+				intval($item['estado']) === 1
+			) {
+				$item['acciones'] .= '
+        <button class="btn btn-danger btn-sm"
+            onClick="fntDelResponsable(' . $id . ')"
+            title="Finalizar asignación">
+            <i class="fas fa-user-times"></i>
+        </button> ';
+			}
+
+			// Responsable con asignación finalizada
+			if (
+				!empty($_SESSION['permisosMod']['u']) &&
+				!empty($item['idAsignacion']) &&
+				intval($item['estado']) === 0
+			) {
+				$item['acciones'] .= '
+        <button class="btn btn-success btn-sm"
+            onClick="fntReasignarResponsable(' . $id . ')"
+            title="Reasignar responsable">
+            <i class="fas fa-redo"></i>
+        </button> ';
+			}
+
+			if ($item['idAsignacion'] && $item['estado'] == 1) {
+
+				$item['estadoTexto'] = '<span class="badge badge-success">Activo</span>';
+			} elseif ($item['idAsignacion'] && $item['estado'] == 0) {
+
+				$item['estadoTexto'] = '<span class="badge badge-secondary">Finalizado</span>';
+			} else {
+
+				$item['estadoTexto'] = '<span class="badge badge-warning">Sin asignación</span>';
+			}
+
+			$item['nombreEscuela'] = $item['nombreEscuela'] ?? 'Sin asignación';
+			$item['fechaInicio'] = $item['fechaInicio'] ?? '';
+			$item['fechaFin'] = $item['fechaFin'] ?? '';
+		}
+
+		unset($item);
+
+		header('Content-Type: application/json; charset=utf-8');
+
+		echo json_encode($arrData, JSON_UNESCAPED_UNICODE);
+		die();
+	}
 
 
+	// =====================================================
+	// LISTAR ESCUELAS ACTIVAS
+	// =====================================================
+
+	public function getSelectEscuelas()
+	{
+		if (empty($_SESSION['permisosMod']['r'])) {
+			http_response_code(403);
+			echo json_encode([]);
+			die();
+		}
+
+		$arrData = $this->model->selectEscuelasActivas();
+
+		header('Content-Type: application/json; charset=utf-8');
+
+		echo json_encode($arrData, JSON_UNESCAPED_UNICODE);
+		die();
+	}
+
+
+	// =====================================================
+	// CONSULTAR RESPONSABLE
+	// =====================================================
+
+	public function getResponsable(int $idResponsable)
+	{
+		header('Content-Type: application/json; charset=utf-8');
+
+		if (empty($_SESSION['permisosMod']['r'])) {
+			http_response_code(403);
+
+			echo json_encode([
+				'status' => false,
+				'msg' => 'No tienes permisos para consultar esta información.'
+			]);
+
+			die();
+		}
+
+		$idResponsable = intval($idResponsable);
+
+		$arrData = $this->model->selectResponsable($idResponsable);
+
+		if (empty($arrData)) {
+
+			echo json_encode([
+				'status' => false,
+				'msg' => 'No se encontró el responsable.'
+			]);
+
+			die();
+		}
+
+		// Consultar si tiene asignación activa.
+		$asignacionActiva = $this->model->selectAsignacionActiva(
+			$idResponsable
+		);
+
+		// Enviar información de la asignación activa.
+		$arrData['asignacionActiva'] = !empty($asignacionActiva);
+
+		// Si está activo, asegurar que se envíe su escuela actual.
+		if ($asignacionActiva) {
+			$arrData['idEscuela'] = $asignacionActiva['idEscuela'];
+		}
+
+		echo json_encode([
+			'status' => true,
+			'data' => $arrData
+		], JSON_UNESCAPED_UNICODE);
+
+		die();
+	}
+
+
+	// =====================================================
+	// CONSULTAR HISTORIAL
+	// =====================================================
+
+	public function getHistorial(int $idResponsable)
+	{
+		header('Content-Type: application/json; charset=utf-8');
+
+		if (empty($_SESSION['permisosMod']['r'])) {
+			http_response_code(403);
+
+			echo json_encode([
+				"status" => false,
+				"msg" => "No tienes permisos para consultar el historial."
+			]);
+
+			die();
+		}
+
+		$idResponsable = intval($idResponsable);
+
+		$arrData = $this->model->selectHistorial($idResponsable);
+
+		echo json_encode([
+			"status" => true,
+			"data" => $arrData ?? []
+		], JSON_UNESCAPED_UNICODE);
+
+		die();
+	}
 }
