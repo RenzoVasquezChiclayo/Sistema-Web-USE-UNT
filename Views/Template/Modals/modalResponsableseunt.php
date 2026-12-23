@@ -11,6 +11,7 @@
       <div class="modal-body">
         <form id="formResponsableseunt" name="formResponsableseunt" class="form-horizontal">
           <input type="hidden" id="idResponsable" name="idResponsable" value="">
+          <input type="hidden" id="tipoOperacion" name="tipoOperacion" value="NUEVO">
 
           <p class="text-primary">
             Todos los campos son obligatorios al registrar un responsable.

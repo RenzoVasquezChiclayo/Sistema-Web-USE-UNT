@@ -55,6 +55,7 @@ class Responsableseunt extends Controllers
 			$nombres = trim($_POST['txtNombres'] ?? '');
 			$password = $_POST['txtPassword'] ?? '';
 			$idEscuela = intval($_POST['listEscuela'] ?? 0);
+			$tipoOperacion = $_POST['tipoOperacion'] ?? '';
 
 			if (
 				!preg_match('/^[0-9]{8}$/', $dni) ||
@@ -117,7 +118,8 @@ class Responsableseunt extends Controllers
 				$nombres,
 				$password,
 				$idEscuela,
-				$idAdministrador
+				$idAdministrador,
+				$tipoOperacion
 			);
 
 			echo json_encode($arrResponse, JSON_UNESCAPED_UNICODE);

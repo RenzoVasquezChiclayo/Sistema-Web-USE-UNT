@@ -80,6 +80,16 @@ document.addEventListener(
           return false;
         }
 
+        let tipoOperacion = document.querySelector("#tipoOperacion").value;
+
+        if (
+          (tipoOperacion === "NUEVO" || tipoOperacion === "REASIGNAR") &&
+          intEscuela === ""
+        ) {
+          swal("Atención", "Seleccione una escuela profesional.", "error");
+          return false;
+        }
+
         if (!/^[0-9]{8}$/.test(strDni)) {
           swal(
             "Atención",
@@ -191,6 +201,7 @@ function fntReasignarResponsable(idResponsable) {
     if (request.status === 200) {
       try {
         let objData = JSON.parse(request.responseText);
+        document.querySelector("#tipoOperacion").value = "REASIGNAR";
 
         if (objData.status) {
           let responsable = objData.data;
@@ -245,6 +256,8 @@ function fntReasignarResponsable(idResponsable) {
 function openModal() {
   rowTable = "";
 
+  document.querySelector("#tipoOperacion").value = "NUEVO";
+
   document.querySelector("#formResponsableseunt").reset();
   document.querySelector("#idResponsable").value = "0";
 
@@ -280,6 +293,7 @@ function fntEditResponsable(idResponsable) {
     if (request.status === 200) {
       try {
         let objData = JSON.parse(request.responseText);
+        document.querySelector("#tipoOperacion").value = "EDITAR";
 
         if (objData.status) {
           let responsable = objData.data;

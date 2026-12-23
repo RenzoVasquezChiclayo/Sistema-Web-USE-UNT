@@ -190,27 +190,39 @@ class ResponsableseuntModel extends Mysql
         string $nombres,
         string $password,
         int $idEscuela,
-        int $idAdministrador
+        int $idAdministrador,
+        string $tipoOperacion
     ) {
         try {
             $this->conexion->beginTransaction();
 
-            // Identificar si es un registro nuevo.
-            $esNuevo = ($idResponsable === 0);
+            $esNuevo = ($tipoOperacion === 'NUEVO');
+            $esEdicion = ($tipoOperacion === 'EDITAR');
+            $esReasignacion = ($tipoOperacion === 'REASIGNAR');
 
-            // 1. Validar que la escuela exista y esté activa.
-            $escuela = $this->validarEscuelaActiva($idEscuela);
-
-            if (!$escuela) {
-                throw new Exception(
-                    "La escuela seleccionada no existe o se encuentra inactiva."
-                );
+            // 1. Validar operación.
+            if (!$esNuevo && !$esEdicion && !$esReasignacion) {
+                throw new Exception("Tipo de operación no válido.");
             }
 
-            // 2. Consultar responsable según la operación.
+            if ($esNuevo && $idResponsable !== 0) {
+                throw new Exception("Los datos del registro no son válidos.");
+            }
+
+            if (($esEdicion || $esReasignacion) && $idResponsable <= 0) {
+                throw new Exception("No se identificó al responsable.");
+            }
+
+            // 2. Validar DNI.
+            if (!preg_match('/^[0-9]{8}$/', $dni)) {
+                throw new Exception("El DNI debe contener exactamente 8 dígitos.");
+            }
+
+            // 3. Buscar responsable.
+            $responsable = null;
+
             if (!$esNuevo) {
 
-                // EDICIÓN: buscar por ID.
                 $responsable = $this->select(
                     "SELECT *
              FROM responsableseunt
@@ -223,7 +235,7 @@ class ResponsableseuntModel extends Mysql
                     throw new Exception("El responsable no existe.");
                 }
 
-                // Validar que el DNI no pertenezca a otra persona.
+                // Evitar DNI duplicado en otra persona.
                 $duplicado = $this->validarDni($dni, $idResponsable);
 
                 if ($duplicado) {
@@ -233,8 +245,7 @@ class ResponsableseuntModel extends Mysql
                 }
             } else {
 
-                // REGISTRO: comprobar que el DNI no exista.
-                $responsable = $this->select(
+                $responsableExistente = $this->select(
                     "SELECT idResponsable
              FROM responsableseunt
              WHERE dni = ?
@@ -242,42 +253,64 @@ class ResponsableseuntModel extends Mysql
                     [$dni]
                 );
 
-                if ($responsable) {
+                if ($responsableExistente) {
                     throw new Exception(
-                        "El responsable ya se encuentra registrado con ese DNI."
+                        "Ya existe un responsable registrado con ese DNI."
                     );
                 }
-            }
-
-            // 3. Consultar si tiene una asignación activa.
-            $asignacionActual = null;
-
-            if (!$esNuevo) {
-
-                $asignacionActual = $this->selectAsignacionActiva(
-                    $idResponsable
-                );
-
-                // BLOQUEO: no permitir cambiar de escuela
-                // mientras tenga una asignación activa.
-                if (
-                    $asignacionActual &&
-                    (int)$asignacionActual['idEscuela'] !== $idEscuela
-                ) {
-                    throw new Exception(
-                        "No se puede cambiar la escuela porque el responsable tiene una asignación activa. Primero debe finalizar su asignación actual."
-                    );
-                }
-            }
-
-            // 4. Registrar o actualizar los datos personales.
-            if ($esNuevo) {
 
                 if (empty($password)) {
                     throw new Exception(
                         "Debe ingresar una contraseña para el nuevo responsable."
                     );
                 }
+            }
+
+            // 4. Consultar asignación activa.
+            $asignacionActual = null;
+
+            if (!$esNuevo) {
+                $asignacionActual = $this->selectAsignacionActiva(
+                    $idResponsable
+                );
+            }
+
+            // 5. Una persona con asignación activa no puede reasignarse
+            // ni cambiar de escuela.
+            if ($asignacionActual) {
+
+                if ($esReasignacion) {
+                    throw new Exception(
+                        "El responsable ya tiene una asignación activa. Primero debe finalizarla."
+                    );
+                }
+
+                if (
+                    $esEdicion &&
+                    $idEscuela > 0 &&
+                    (int)$asignacionActual['idEscuela'] !== $idEscuela
+                ) {
+                    throw new Exception(
+                        "No se puede cambiar la escuela porque el responsable tiene una asignación activa."
+                    );
+                }
+            }
+
+            // 6. Validar escuela únicamente cuando se va a crear
+            // una asignación.
+            if ($esNuevo || $esReasignacion) {
+
+                $escuela = $this->validarEscuelaActiva($idEscuela);
+
+                if (!$escuela) {
+                    throw new Exception(
+                        "La escuela seleccionada no existe o se encuentra inactiva."
+                    );
+                }
+            }
+
+            // 7. Registrar o actualizar datos personales.
+            if ($esNuevo) {
 
                 $passwordHash = password_hash(
                     $password,
@@ -298,20 +331,15 @@ class ResponsableseuntModel extends Mysql
                 }
             } else {
 
-                $actualizado = $this->update(
+                $this->update(
                     "UPDATE responsableseunt
-             SET dni = ?, nombres = ?
+             SET dni = ?,
+                 nombres = ?
              WHERE idResponsable = ?",
                     [$dni, $nombres, $idResponsable]
                 );
 
-                if ($actualizado === false) {
-                    throw new Exception(
-                        "No se pudieron actualizar los datos del responsable."
-                    );
-                }
-
-                // Actualizar contraseña solamente si se ingresó una nueva.
+                // Cambiar contraseña solo si se ingresó una nueva.
                 if (!empty($password)) {
 
                     $passwordHash = password_hash(
@@ -319,35 +347,32 @@ class ResponsableseuntModel extends Mysql
                         PASSWORD_DEFAULT
                     );
 
-                    $actualizadoPassword = $this->update(
+                    $this->update(
                         "UPDATE responsableseunt
                  SET password = ?
                  WHERE idResponsable = ?",
                         [$passwordHash, $idResponsable]
                     );
-
-                    if ($actualizadoPassword === false) {
-                        throw new Exception(
-                            "No se pudo actualizar la contraseña."
-                        );
-                    }
                 }
             }
 
-            // 5. Si ya tiene asignación activa en la misma escuela,
-            // solamente actualizar sus datos personales.
-            if ($asignacionActual) {
+            // 8. Si es una edición normal, terminar aquí.
+            // NO crear asignaciones, NO finalizar asignaciones,
+            // NO cambiar de escuela.
+            if ($esEdicion) {
 
                 $this->conexion->commit();
 
                 return [
                     'status' => true,
-                    'msg' => 'Los datos del responsable fueron actualizados correctamente. Su asignación actual se mantiene.'
+                    'msg' => 'Los datos del responsable fueron actualizados correctamente. No se modificó su asignación.'
                 ];
             }
 
-            // 6. Si no tiene asignación activa, comprobar si la escuela
-            // seleccionada ya tiene otro responsable.
+            // 9. A partir de aquí solamente se ejecuta para NUEVO
+            // o REASIGNAR.
+
+            // Comprobar si la escuela tiene otro responsable activo.
             $responsableEscuela = $this->select(
                 "SELECT *
          FROM responsableseunt_asignacion
@@ -357,8 +382,7 @@ class ResponsableseuntModel extends Mysql
                 [$idEscuela]
             );
 
-            // 7. Si la escuela tiene otro responsable, finalizar
-            // su asignación anterior.
+            // Finalizar asignación del responsable anterior de esa escuela.
             if ($responsableEscuela) {
 
                 $this->update(
@@ -377,7 +401,7 @@ class ResponsableseuntModel extends Mysql
                 );
             }
 
-            // 8. Crear una nueva asignación.
+            // 10. Crear nueva asignación.
             $idAsignacion = $this->insert(
                 "INSERT INTO responsableseunt_asignacion
             (
@@ -396,13 +420,13 @@ class ResponsableseuntModel extends Mysql
                 );
             }
 
-            // 9. Registrar historial de la nueva asignación.
+            // 11. Registrar historial.
             $this->registrarHistorial(
                 (int)$idAsignacion,
                 'ASIGNACION',
                 $esNuevo
                     ? 'Registro de nuevo responsable y asignación a escuela.'
-                    : 'Nueva asignación del responsable.',
+                    : 'Reasignación del responsable a una nueva escuela.',
                 $idAdministrador
             );
 
@@ -413,6 +437,16 @@ class ResponsableseuntModel extends Mysql
                 'msg' => $esNuevo
                     ? 'El responsable fue registrado y asignado correctamente.'
                     : 'El responsable fue reasignado correctamente.'
+            ];
+        } catch (Exception $e) {
+
+            if ($this->conexion->inTransaction()) {
+                $this->conexion->rollBack();
+            }
+
+            return [
+                'status' => false,
+                'msg' => $e->getMessage()
             ];
         } catch (Exception $e) {
 
