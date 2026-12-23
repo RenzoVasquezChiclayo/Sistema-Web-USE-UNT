@@ -559,4 +559,27 @@ class ResponsableseuntModel extends Mysql
 
         return $this->select($sql, [$idResponsable]);
     }
+
+    public function selectHistorialEscuela(int $idEscuela)
+    {
+        $idEscuela = intval($idEscuela);
+
+        $sql = "SELECT
+                a.idAsignacion,
+                r.dni,
+                r.nombres,
+                e.nombreEscuela,
+                a.fechaInicio,
+                a.fechaFin,
+                a.estado
+            FROM responsableseunt_asignacion a
+            INNER JOIN responsableseunt r
+                ON r.idResponsable = a.idResponsable
+            INNER JOIN escuela e
+                ON e.idEscuela = a.idEscuela
+            WHERE a.idEscuela = $idEscuela
+            ORDER BY a.fechaInicio ASC, a.idAsignacion ASC";
+
+        return $this->select_all($sql);
+    }
 }

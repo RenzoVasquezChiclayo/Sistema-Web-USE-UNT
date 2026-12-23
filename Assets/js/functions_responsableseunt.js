@@ -1,7 +1,9 @@
 let tableResponsables;
 let rowTable = "";
 let divLoading = document.querySelector("#divLoading");
-
+let tableExportacion = null;
+let formatoExportacion = "";
+let tituloExportacion = "";
 document.addEventListener(
   "DOMContentLoaded",
   function () {
@@ -35,17 +37,20 @@ document.addEventListener(
           className: "btn btn-secondary",
         },
         {
-          extend: "excelHtml5",
           text: "<i class='fas fa-file-excel'></i> Excel",
-          titleAttr: "Exportar a Excel",
           className: "btn btn-success",
+          action: function () {
+            abrirModalExportacion("excel");
+          },
         },
         {
-          extend: "pdfHtml5",
           text: "<i class='fas fa-file-pdf'></i> PDF",
-          titleAttr: "Exportar a PDF",
           className: "btn btn-danger",
+          action: function () {
+            abrirModalExportacion("pdf");
+          },
         },
+        ,
         {
           extend: "csvHtml5",
           text: "<i class='fas fa-file-csv'></i> CSV",
@@ -59,6 +64,73 @@ document.addEventListener(
       order: [[0, "desc"]],
     });
     fntSelectEscuelas();
+
+    // Mostrar u ocultar selector de escuela
+    let radiosReporte = document.querySelectorAll(
+      'input[name="tipoReporteExportacion"]'
+    );
+
+    radiosReporte.forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        let containerEscuela = document.querySelector(
+          "#containerEscuelaExportacion"
+        );
+
+        if (this.value === "escuela") {
+          containerEscuela.style.display = "block";
+        } else {
+          containerEscuela.style.display = "none";
+        }
+      });
+    });
+
+    // Evento para generar reporte
+    document
+      .querySelector("#btnGenerarReporte")
+      .addEventListener("click", function () {
+        let tipoReporte = document.querySelector(
+          'input[name="tipoReporteExportacion"]:checked'
+        ).value;
+
+        // REPORTE GENERAL
+        if (tipoReporte === "general") {
+          let arrData = tableResponsables
+            .api()
+            .rows({
+              search: "applied",
+              order: "applied",
+            })
+            .data()
+            .toArray();
+
+          if (arrData.length === 0) {
+            swal(
+              "Sin registros",
+              "No existen responsables para exportar.",
+              "info"
+            );
+
+            return;
+          }
+
+          ejecutarExportacion(arrData, "general");
+        }
+
+        // REPORTE POR ESCUELA
+        else if (tipoReporte === "escuela") {
+          let idEscuela = document.querySelector(
+            "#listEscuelaExportacion"
+          ).value;
+
+          if (idEscuela === "") {
+            swal("Atención", "Seleccione una escuela profesional.", "warning");
+
+            return;
+          }
+
+          exportarHistorialEscuela(idEscuela);
+        }
+      });
     // ==========================================
     // REGISTRAR / EDITAR RESPONSABLE
     // ==========================================
@@ -75,7 +147,12 @@ document.addEventListener(
         let strPassword = document.querySelector("#txtPassword").value;
         let intIdResponsable = document.querySelector("#idResponsable").value;
 
-        if (strDni === "" || strNombres === "" || intEscuela === "") {
+        if (
+          strDni === "" ||
+          strNombres === "" ||
+          ((tipoOperacion === "NUEVO" || tipoOperacion === "REASIGNAR") &&
+            intEscuela === "")
+        ) {
           swal("Atención", "Complete los campos obligatorios.", "error");
           return false;
         }
@@ -484,41 +561,200 @@ function fntSelectEscuelas() {
   request.send();
 
   request.onreadystatechange = function () {
-    if (request.readyState === 4) {
-      if (request.status === 200) {
-        try {
-          let objData = JSON.parse(request.responseText);
+    if (request.readyState === 4 && request.status === 200) {
+      try {
+        let objData = JSON.parse(request.responseText);
 
-          let selectEscuela = document.querySelector("#listEscuela");
+        let selectEscuela = document.querySelector("#listEscuela");
+        let selectExportacion = document.querySelector(
+          "#listEscuelaExportacion"
+        );
 
+        if (selectEscuela) {
           selectEscuela.innerHTML = "";
+          selectEscuela.add(new Option("Seleccione una escuela", ""));
+        }
 
-          let optionDefault = new Option("Seleccione una escuela", "");
+        if (selectExportacion) {
+          selectExportacion.innerHTML = "";
+          selectExportacion.add(new Option("Seleccione una escuela", ""));
+        }
 
-          selectEscuela.add(optionDefault);
-
-          objData.forEach(function (escuela) {
-            let option = new Option(escuela.nombreEscuela, escuela.idEscuela);
-
-            selectEscuela.add(option);
-          });
-
-          // Actualizar Select2 si está inicializado
-          if (
-            typeof $.fn.select2 === "function" &&
-            $(selectEscuela).hasClass("select2-hidden-accessible")
-          ) {
-            $(selectEscuela).trigger("change");
+        objData.forEach(function (escuela) {
+          if (selectEscuela) {
+            selectEscuela.add(
+              new Option(escuela.nombreEscuela, escuela.idEscuela)
+            );
           }
 
-          console.log("Escuelas cargadas correctamente:", objData.length);
-        } catch (error) {
-          console.error("Error al procesar escuelas:", error);
-          console.error(request.responseText);
-        }
-      } else {
-        console.error("Error HTTP:", request.status);
+          if (selectExportacion) {
+            selectExportacion.add(
+              new Option(escuela.nombreEscuela, escuela.idEscuela)
+            );
+          }
+        });
+      } catch (error) {
+        console.error("Error al cargar escuelas:", error);
+        console.error(request.responseText);
       }
     }
   };
+}
+
+
+// Abrir modal de exportación
+function abrirModalExportacion(formato) {
+  formatoExportacion = formato;
+
+  // Reiniciar selección
+  document.querySelector("#reporteGeneral").checked = true;
+  document.querySelector("#reporteEscuela").checked = false;
+
+  document.querySelector("#containerEscuelaExportacion").style.display = "none";
+  document.querySelector("#listEscuelaExportacion").value = "";
+
+  // Cambiar título según formato
+  let titulo = formato === "pdf" ? "PDF" : "Excel";
+
+  document.querySelector("#titleModalExportar").innerHTML =
+    "<i class='fas fa-file-export'></i> Exportar reporte en " + titulo;
+
+  $("#modalExportarResponsables").modal("show");
+}
+
+// Inicializar tabla temporal para exportación
+function inicializarTablaExportacion() {
+  if (tableExportacion !== null) {
+    return;
+  }
+
+  tableExportacion = $("#tableExportacion").DataTable({
+    data: [],
+
+    columns: [
+      { data: "id" },
+      { data: "dni" },
+      { data: "nombres" },
+      { data: "nombreEscuela" },
+      { data: "fechaInicio" },
+      { data: "fechaFin" },
+      { data: "estadoTexto" },
+    ],
+
+    dom: "B",
+
+    buttons: [
+      {
+        extend: "excelHtml5",
+        title: function () {
+          return tituloExportacion;
+        },
+        exportOptions: {
+          columns: [0, 1, 2, 3, 4, 5, 6],
+          stripHtml: true,
+        },
+      },
+
+      {
+        extend: "pdfHtml5",
+        title: function () {
+          return tituloExportacion;
+        },
+        orientation: "landscape",
+        pageSize: "A4",
+        exportOptions: {
+          columns: [0, 1, 2, 3, 4, 5, 6],
+          stripHtml: true,
+        },
+      },
+    ],
+
+    paging: false,
+    searching: false,
+    ordering: false,
+    info: false,
+    responsive: false,
+  });
+}
+
+// Generar archivo PDF o Excel
+function ejecutarExportacion(arrData, tipoReporte) {
+  inicializarTablaExportacion();
+
+  // Preparar título
+  tituloExportacion =
+    tipoReporte === "general"
+      ? "Reporte General de Responsables SEUNT"
+      : "Historial de Responsables por Escuela SEUNT";
+
+  // Limpiar tabla anterior
+  tableExportacion.clear();
+
+  // Preparar los datos
+  let datosExportacion = arrData.map(function (item) {
+    return {
+      id: item.idResponsable || item.idAsignacion || "",
+      dni: item.dni || "",
+      nombres: item.nombres || "",
+      nombreEscuela: item.nombreEscuela || "Sin asignación",
+      fechaInicio: item.fechaInicio || "",
+      fechaFin: item.fechaFin || "",
+      estadoTexto: item.estadoTexto || "",
+    };
+  });
+
+  // Agregar datos y dibujar tabla
+  tableExportacion.rows.add(datosExportacion).draw();
+
+  // Cerrar modal
+  $("#modalExportarResponsables").modal("hide");
+
+  // Seleccionar botón correspondiente
+  let indiceBoton = formatoExportacion === "excel" ? 0 : 1;
+
+  // Ejecutar exportación
+  tableExportacion.button(indiceBoton).trigger();
+}
+
+// Obtener historial de una escuela
+function exportarHistorialEscuela(idEscuela) {
+  let ajaxUrl = base_url + "/responsableseunt/getHistorialEscuela/" + idEscuela;
+
+  $.ajax({
+    url: ajaxUrl,
+    type: "GET",
+    dataType: "json",
+
+    success: function (objData) {
+      if (objData.status) {
+        if (objData.data.length === 0) {
+          swal(
+            "Sin registros",
+            "La escuela seleccionada no tiene historial de responsables.",
+            "info"
+          );
+
+          return;
+        }
+
+        ejecutarExportacion(objData.data, "escuela");
+      } else {
+        swal(
+          "Error",
+          objData.msg || "No se pudo obtener el historial.",
+          "error"
+        );
+      }
+    },
+
+    error: function (error) {
+      console.error(error);
+
+      swal(
+        "Error",
+        "Ocurrió un problema al consultar el historial de la escuela.",
+        "error"
+      );
+    },
+  });
 }

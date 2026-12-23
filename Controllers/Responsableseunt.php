@@ -361,4 +361,52 @@ class Responsableseunt extends Controllers
 
 		die();
 	}
+
+	public function getHistorialEscuela(int $idEscuela)
+	{
+		header('Content-Type: application/json; charset=utf-8');
+
+		if (empty($_SESSION['permisosMod']['r'])) {
+			http_response_code(403);
+
+			echo json_encode([
+				'data' => [],
+				'status' => false,
+				'msg' => 'No tienes permisos para consultar esta información.'
+			]);
+
+			die();
+		}
+
+		$idEscuela = intval($idEscuela);
+
+		if ($idEscuela <= 0) {
+			echo json_encode([
+				'data' => [],
+				'status' => false,
+				'msg' => 'Seleccione una escuela válida.'
+			]);
+
+			die();
+		}
+
+		$arrData = $this->model->selectHistorialEscuela($idEscuela);
+
+		foreach ($arrData as &$item) {
+			$item['estadoTexto'] = intval($item['estado']) === 1
+				? '<span class="badge badge-success">Activo</span>'
+				: '<span class="badge badge-secondary">Finalizado</span>';
+
+			$item['fechaFin'] = $item['fechaFin'] ?? '';
+		}
+
+		unset($item);
+
+		echo json_encode([
+			'data' => $arrData,
+			'status' => true
+		], JSON_UNESCAPED_UNICODE);
+
+		die();
+	}
 }
