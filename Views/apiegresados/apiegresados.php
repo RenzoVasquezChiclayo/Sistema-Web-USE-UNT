@@ -7,8 +7,6 @@ headerAdmin($data);
   <div class="app-title">
     <div>
       <h1><i class="fas fa-search"></i> <?= $data['page_title'] ?>
-        <?php if ($_SESSION['permisos'][37]['w']) { ?>
-        <?php } ?>
       </h1>
     </div>
     <ul class="app-breadcrumb breadcrumb">
@@ -21,74 +19,108 @@ headerAdmin($data);
     <div class="col-md-12">
       <div class="tile">
         <div class="tile-body">
-             <!-- Campo de búsqueda -->
-            <div class="input-group mb-3">
-                <input type="text" class="form-control" id="searchBox" placeholder="Buscar empleo...">
-                <button class="btn btn-primary" id="searchButton">Buscar</button>
+          <div class="row mb-3">
+
+            <div class="col-md-3 mb-2">
+              <input
+                type="text"
+                class="form-control"
+                id="searchBox"
+                placeholder="Año de egreso (Ej. 2023)"
+                maxlength="4"
+                minlength="4"
+                inputmode="numeric"
+                pattern="[0-9]{4}"
+                autocomplete="off">
             </div>
-            <!-- ------------------- -->
-          <div class="input-group mb-3">
-              <select id="industrySelect" class="form-control">
-                  <option value="">Seleccione una escuela</option>
+
+            <div class="col-md-6 mb-2">
+              <select id="escuelaSelect" class="form-control">
+                <option value="">Seleccione una escuela</option>
+
+                <?php if (!empty($data['escuelas'])) : ?>
+                  <?php foreach ($data['escuelas'] as $escuela) : ?>
+                    <option value="<?= htmlspecialchars($escuela['id_api'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                      <?= htmlspecialchars($escuela['nombreEscuela'], ENT_QUOTES, 'UTF-8'); ?>
+                    </option>
+                  <?php endforeach; ?>
+                <?php endif; ?>
+
               </select>
-              <button class="btn btn-secondary" id="escuelaButton">Buscar por escuela</button>
+            </div>
+
+            <div class="col-md-3 mb-2">
+              <button
+                class="btn btn-secondary btn-block"
+                id="escuelaButton"
+                type="button">
+                <i class="fa fa-search"></i> Consultar egresados
+              </button>
+            </div>
+
           </div>
           <div class="col-md-12">
             <div class="table-responsive">
+              <div class="table-responsive">
                 <table class="table table-hover table-bordered" id="datatable">
-                <thead>
-                    <tr>
-                    <th>DNI</th>
-                    <th>Nombres</th>
-                    <th>Celular</th>
-                    <th>Direccion</th>
-                    <th>Escuela</th>
-                    <th>N° matricula</th>
-                    <th>Fecha egreso</th>
-                    </tr>
-                </thead>
-                <tbody>
+                  <table class="table table-hover table-bordered" id="datatable">
+                    <thead>
+                      <tr>
+                        <th>DNI</th>
+                        <th>Nombres</th>
+                        <th>Celular</th>
+                        <th>Dirección</th>
+                        <th>Escuela</th>
+                        <th>N° Matrícula</th>
+                        <th>Fecha egreso</th>
+                        <th>Correo institucional</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      <tr>
+                        <td colspan="8" class="text-center">
+                          Realice una búsqueda para mostrar resultados.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <tbody>
                     <?php if (!empty($data['results'])) : ?>
-                    <?php foreach ($data['results'] as $item) : ?>
+                      <?php foreach ($data['results'] as $item) : ?>
                         <tr>
-                         <!-- //070325  -->
-                        <td>
-                          <?php if (!empty($item['logo'])) : ?>
-                          <img src="<?php echo htmlspecialchars($item['logo']); ?>" alt="Logo" style="width: 50px; height: 50px; object-fit: contain;">
-                          <?php else : ?>
-                          <span>Sin logo</span>
-                          <?php endif; ?>
-                        </td>
-                          <!-- ------ -->
-
-                        <td><?php echo htmlspecialchars($item['title']); ?></td>
-                        <td><?php echo htmlspecialchars($item['company']); ?></td>
-                        <td><?php echo htmlspecialchars($item['totalJobOpenings']); ?></td> <!-- Nuevo dato -->
-                        
-
-                        <td><?php echo !empty($item['workHours']) ? htmlspecialchars($item['workHours']) : '<strong>No especificado</strong>'; ?></td>
-
-                        <td>
-                            <a href="<?php echo htmlspecialchars($item['url']); ?>" target="_blank">
-                            <?php echo htmlspecialchars($item['url']); ?>
-                            </a>
-                        </td>
+                          <td><?= htmlspecialchars($item['dni'] ?? '') ?></td>
+                          <td><?= htmlspecialchars($item['nombres'] ?? '') ?></td>
+                          <td><?= htmlspecialchars($item['direccion'] ?? '') ?></td>
+                          <td><?= htmlspecialchars($item['escuela'] ?? '') ?></td>
+                          <td><?= htmlspecialchars($item['matricula'] ?? '') ?></td>
+                          <td><?= htmlspecialchars($item['fecha_egreso'] ?? '') ?></td>
                         </tr>
-                    <?php endforeach; ?>
+                      <?php endforeach; ?>
                     <?php else : ?>
-                    <tr><td colspan="5" class="text-center">No se encontraron resultados.</td></tr>
+                      <tr>
+                        <td colspan="6" class="text-center">
+                          No se encontraron resultados.
+                        </td>
+                      </tr>
                     <?php endif; ?>
-                </tbody>
+                  </tbody>
                 </table>
+              </div>
             </div>
+          </div>
         </div>
       </div>
     </div>
-  </div>
 </main>
 <script>
-    const base_url = "<?= base_url(); ?>";
+  const base_url = "<?= base_url(); ?>";
 </script>
-<script src="<?= media(); ?>/js/functions_busquedaUniversia.js"></script>
+
+<!-- SweetAlert2 -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<!-- JavaScript del módulo -->
+<script src="<?= media(); ?>/js/functions_apiEgresado.js"></script>
 
 <?php footerAdmin($data); ?>

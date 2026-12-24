@@ -520,8 +520,8 @@
 
             <?php if (!empty($_SESSION['permisos'][37]['r'])) { ?>
                 <li>
-                    <a class="app-menu__item" href="<?= base_url(); ?>/buscar/buscar">
-                        <i class="app-menu__icon fa fa-sign-out" aria-hidden="true"></i>
+                    <a class="app-menu__item" href="<?= base_url(); ?>/apiegresados/buscar">
+                        <i class="app-menu__icon fa fa-graduation-cap"></i>
                         <span class="app-menu__label">API_egresados</span>
                     </a>
                 </li>
